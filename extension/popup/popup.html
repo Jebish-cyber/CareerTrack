@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CareerTrack Job Capture</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup-shell">
+      <header class="header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">CT</div>
+          <div>
+            <h1 class="brand-title">CareerTrack</h1>
+            <p class="brand-subtitle">Job Capture</p>
+          </div>
+        </div>
+        <span id="auth-badge" class="status-pill status-neutral">Checking...</span>
+      </header>
+
+      <main class="main">
+        <div id="global-alert" class="alert hidden" role="alert"></div>
+
+        <!-- Pairing View (shown when unauthenticated) -->
+        <section id="pair-section" class="card hidden">
+          <h2 class="section-title">Connect Your Account</h2>
+          <p class="section-desc">
+            Open CareerTrack <strong>Profile Settings</strong> while signed in, generate a one-time pairing code, and paste it below.
+          </p>
+
+          <form id="pair-form" class="form" novalidate>
+            <div class="field">
+              <label for="pairing-code">Pairing Code</label>
+              <input
+                id="pairing-code"
+                name="code"
+                type="text"
+                placeholder="CT-XXXX-XXXX"
+                autocomplete="off"
+                required
+              />
+            </div>
+
+            <button id="pair-submit-btn" type="submit" class="btn btn-primary btn-full">
+              Connect Account
+            </button>
+          </form>
+
+          <div class="helper-row">
+            <a
+              id="open-profile-link"
+              href="https://your-careertrack-app.vercel.app/profile"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              Open Profile Settings
+            </a>
+          </div>
+        </section>
+
+        <!-- Job Capture View (shown when connected) -->
+        <section id="capture-section" class="hidden">
+          <div id="extract-banner" class="banner banner-info hidden"></div>
+
+          <form id="capture-form" class="card form" novalidate>
+            <div class="field">
+              <label for="company-name">
+                Company Name <span class="required">*</span>
+              </label>
+              <input
+                id="company-name"
+                name="companyName"
+                type="text"
+                maxlength="120"
+                placeholder="e.g., Stripe"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="job-title">
+                Job Title <span class="required">*</span>
+              </label>
+              <input
+                id="job-title"
+                name="jobTitle"
+                type="text"
+                maxlength="120"
+                placeholder="e.g., Software Engineer"
+                required
+              />
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="job-location">Location</label>
+                <input
+                  id="job-location"
+                  name="location"
+                  type="text"
+                  maxlength="120"
+                  placeholder="Remote or City"
+                />
+              </div>
+
+              <div class="field">
+                <label for="source-website">Source Website</label>
+                <input
+                  id="source-website"
+                  name="sourceWebsite"
+                  type="text"
+                  maxlength="100"
+                  placeholder="LinkedIn, Naukri..."
+                />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="job-url">Job URL</label>
+              <input
+                id="job-url"
+                name="jobUrl"
+                type="url"
+                maxlength="1000"
+                placeholder="https://..."
+              />
+            </div>
+
+            <div class="field">
+              <label for="job-description">Description (Optional)</label>
+              <textarea
+                id="job-description"
+                name="description"
+                rows="3"
+                maxlength="5000"
+                placeholder="Key role details or requirements..."
+              ></textarea>
+            </div>
+
+            <button id="save-job-btn" type="submit" class="btn btn-primary btn-full">
+              Save to CareerTrack
+            </button>
+          </form>
+
+          <footer class="footer">
+            <a
+              id="open-saved-jobs-link"
+              href="https://your-careertrack-app.vercel.app/saved-jobs"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              Open Saved Jobs
+            </a>
+            <button id="disconnect-btn" type="button" class="btn-link-danger">
+              Disconnect
+            </button>
+          </footer>
+        </section>
+      </main>
+    </div>
+
+    <script src="../utils/extractors.js"></script>
+    <script src="../utils/api.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
