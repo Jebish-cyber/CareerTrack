@@ -146,56 +146,80 @@ Built using Chrome Manifest V3.
 
 ---
 
-## 4. System Architecture
+## 4. AI-Assisted Development with Code0
 
-```text
-                  ┌──────────────────────────┐
-                  │    React + Vite Frontend │
-                  │      (Vercel / CDN)      │
-                  └────────────┬─────────────┘
-                               │
-                       HTTPS + HTTP Cookies
-                               │
-                               ▼
-                  ┌──────────────────────────┐
-                  │      Express 5 API       │
-                  │        (Render)          │
-                  │                          │
-                  │  • JWT Authentication    │
-                  │  • Application APIs      │
-                  │  • Gmail Integration     │
-                  │  • Email Classification  │
-                  │  • Automation Scheduler  │
-                  │  • Notification APIs     │
-                  └────────────┬─────────────┘
-                               │
-                  ┌────────────┴────────────┐
-                  ▼                         ▼
-          ┌─────────────────┐       ┌─────────────────┐
-          │   MongoDB Atlas │       │   Google Gmail  │
-          │                 │       │       API       │
-          │ User Data       │       │  gmail.readonly │
-          │ Applications    │       └─────────────────┘
-          │ Saved Jobs      │
-          │ Automation      │
-          │ Notifications   │
-          └─────────────────┘
+CareerTrack was developed with assistance from **Code0 (CodeZero)**, an AI-powered engineering workspace that helps developers understand, plan, manage, and improve software projects.
 
-                  ▲
-                  │ HTTPS + Extension Token
-                  │
-          ┌───────────────────┐
-          │ Chrome Extension  │
-          │ Manifest V3       │
-          │                   │
-          │ Job Extraction    │
-          │ One-Click Saving  │
-          └───────────────────┘
-```
+Code0 was used throughout the development process to explore the existing codebase, understand dependencies, plan implementation tasks, assist with feature development, and review code changes.
 
-For detailed request flows, see `docs/ARCHITECTURE.md`.
+### 4.1 How Code0 Was Used
 
----
+The following activities were performed with Code0 during CareerTrack development:
+
+**1. Codebase Understanding and Architecture Exploration**
+- Explored the existing MERN project structure.
+- Analyzed frontend and backend dependencies.
+- Traced application flows between React components, Express routes, controllers, services, and MongoDB models.
+- Used project context to understand existing implementations before making changes.
+
+**2. Feature Planning and Implementation**
+- Organized development into manageable implementation phases.
+- Planned frontend and backend changes before implementation.
+- Used Code0-assisted workflows to support the development of application management, Gmail integration, Chrome extension functionality, and automation features.
+- Maintained consistency with the existing project architecture.
+
+**3. Code Analysis and Change Management**
+- Explored existing code and related dependencies before modifying functionality.
+- Reviewed implementation changes across frontend and backend modules.
+- Used Git history and change tracking to understand development progress.
+- Maintained separate development changes for review before integration into the main branch.
+
+**4. Testing and Independent Verification**
+- Used the project's testing tools to validate implemented functionality.
+- Independently verified backend APIs and frontend behavior.
+- Checked application functionality after integrating changes.
+- Used linting and production builds to identify potential issues.
+
+**5. GitHub Integration and Documentation**
+- Managed development changes through Git branches and commits.
+- Integrated reviewed changes into the main branch through a GitHub pull request.
+- Updated project documentation and screenshots to reflect the latest implementation.
+
+### 4.2 Development Workflow
+
+The overall Code0-assisted development workflow:
+
+1. Understand the existing project and its architecture.
+2. Identify requirements and plan implementation tasks.
+3. Explore relevant files and dependencies.
+4. Implement and refine features.
+5. Review code changes and identify potential issues.
+6. Run tests and independently verify functionality.
+7. Commit changes and integrate reviewed work into GitHub.
+8. Update documentation and project screenshots.
+
+### 4.3 Development Tools
+
+| Tool | Purpose |
+|---|---|
+| Code0 (CodeZero) | AI-assisted engineering workspace and project context |
+| VS Code | Primary development environment |
+| Git | Version control and change tracking |
+| GitHub | Repository hosting and pull request management |
+| Node.js Test Runner | Backend testing |
+| Vitest | Frontend testing |
+| Oxlint | Code quality and linting |
+
+### 4.4 Repository Integration
+
+Code0-assisted development changes were maintained separately for review before being integrated into the main repository.
+
+- Repository: [CareerTrack on GitHub](https://github.com/Jebish-cyber/CareerTrack)
+- Development branch: `code0/c-users-jenis-code0-plans-careertrack-backend-api-mongodb-re`
+- Integration: GitHub Pull Request #1
+- Final integration branch: `main`
+
+**Important:** Code0 supported the engineering workflow, while implementation review, application testing, and final verification remained part of the development process.
 
 ## 5. Project Structure
 
