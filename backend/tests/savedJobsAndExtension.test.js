@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import app from '../src/app.js';
+import env from '../src/config/env.js';
 import { CookieClient, startTestServer } from './helpers/testServer.js';
 
 describe('Saved Jobs & Chrome Extension Pairing Security API', () => {
@@ -9,8 +10,11 @@ describe('Saved Jobs & Chrome Extension Pairing Security API', () => {
   let webUserB;
   let userAId;
   let userBId;
+  let originalExtensionIds;
 
   before(async () => {
+    originalExtensionIds = env.chromeExtensionIds;
+    env.chromeExtensionIds = ['abcdefghijklmnopabcdefghijklmnop'];
     ctx = await startTestServer(app);
     webUserA = new CookieClient(ctx.baseUrl);
     webUserB = new CookieClient(ctx.baseUrl);
@@ -23,6 +27,7 @@ describe('Saved Jobs & Chrome Extension Pairing Security API', () => {
 
   after(async () => {
     await ctx.cleanup();
+    env.chromeExtensionIds = originalExtensionIds;
   });
 
   it('pairs an extension via one-time code, scopes token to saved-jobs only, and supports revocation', async () => {
@@ -36,14 +41,15 @@ describe('Saved Jobs & Chrome Extension Pairing Security API', () => {
     assert.match(codeRes.data.code, /^CT-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
     // Extension client (from chrome-extension:// origin, no cookies) exchanges code
-    const extClient = new CookieClient(ctx.baseUrl, 'chrome-extension://abcdefghijklmnop');
+    const extensionOrigin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const extClient = new CookieClient(ctx.baseUrl, extensionOrigin);
     const pairRes = await extClient.request('POST', '/extension/pair', {
       code: codeRes.data.code,
       deviceName: 'Test Chrome Browser',
     });
     assert.equal(pairRes.status, 201);
     assert.ok(pairRes.data.token.startsWith('ct_ext_'));
-    assert.equal(pairRes.headers.get('access-control-allow-origin'), 'chrome-extension://abcdefghijklmnop');
+    assert.equal(pairRes.headers.get('access-control-allow-origin'), extensionOrigin);
     assert.equal(pairRes.headers.get('access-control-allow-credentials'), null);
 
     const extAuthHeader = { Authorization: `Bearer ${pairRes.data.token}` };

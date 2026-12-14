@@ -20,6 +20,9 @@ const isExtensionAllowedPath = (path = '') =>
   path === '/api/extension/status' ||
   path === '/api/extension/disconnect';
 
+export const isAllowedExtensionOrigin = (origin) =>
+  env.chromeExtensionIds.some((id) => origin === `chrome-extension://${id}`);
+
 // Security & core middleware
 app.use(securityHeaders);
 app.use(
@@ -35,7 +38,7 @@ app.use(
       return;
     }
 
-    if (origin.startsWith('chrome-extension://') && isExtensionAllowedPath(req.path)) {
+    if (isAllowedExtensionOrigin(origin) && isExtensionAllowedPath(req.path)) {
       callback(null, {
         origin: true,
         credentials: false,

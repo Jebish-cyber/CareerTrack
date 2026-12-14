@@ -7,6 +7,10 @@ const clientOrigins = rawClientUrl
   .split(',')
   .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+const chromeExtensionIds = (process.env.CHROME_EXTENSION_IDS || '')
+  .split(',')
+  .map((id) => id.trim().toLowerCase())
+  .filter((id) => /^[a-p]{32}$/.test(id));
 
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -15,6 +19,7 @@ const env = {
   mongoTestUri: process.env.MONGO_TEST_URI || '',
   clientUrl: clientOrigins[0] || 'http://localhost:5173',
   clientOrigins,
+  chromeExtensionIds,
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   authRateLimitWindowMs: Number(process.env.AUTH_RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,

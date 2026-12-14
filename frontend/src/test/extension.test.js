@@ -1,11 +1,12 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const extractors = require('../../../extension/utils/extractors.js');
 const extensionApi = require('../../../extension/utils/api.js');
+const extensionPath = (...segments) =>
+  require.resolve(`../../../extension/${segments.join('/')}`);
 
 const createMockStorage = (initial = {}) => {
   const store = { ...initial };
@@ -119,7 +120,7 @@ describe('Chrome Extension Extractors, API Wrapper & Popup Behavior', () => {
 
   it('handles popup auth, manual editing, save, duplicate (409), and backend failure preserving inputs', async () => {
     const popupHtml = fs.readFileSync(
-      path.resolve('D:/CareerTrack/extension/popup/popup.html'),
+      extensionPath('popup', 'popup.html'),
       'utf8'
     );
     const bodyMatch = popupHtml.match(/<body>([\s\S]*)<script src="\.\.\/utils\/extractors\.js"><\/script>/i);
@@ -214,7 +215,7 @@ describe('Chrome Extension Extractors, API Wrapper & Popup Behavior', () => {
     };
 
     const popupScript = fs.readFileSync(
-      path.resolve('D:/CareerTrack/extension/popup/popup.js'),
+      extensionPath('popup', 'popup.js'),
       'utf8'
     );
     // Execute popup script in test environment
@@ -231,6 +232,7 @@ describe('Chrome Extension Extractors, API Wrapper & Popup Behavior', () => {
     await vi.waitFor(() => {
       expect(document.getElementById('auth-badge').textContent).toBe('Connected: Test User');
       expect(document.getElementById('company-name').value).toBe('Acme Corp');
+      expect(storageArea.store.extensionToken).toBe('ct_ext_mocktoken123');
     });
 
     // Manual edit & save
@@ -263,12 +265,107 @@ describe('Chrome Extension Extractors, API Wrapper & Popup Behavior', () => {
 
   it('uses minimal MV3 permissions and HTTPS production defaults in manifest and API config', () => {
     const manifest = JSON.parse(
-      fs.readFileSync(path.resolve('D:/CareerTrack/extension/manifest.json'), 'utf8')
+      fs.readFileSync(extensionPath('manifest.json'), 'utf8')
     );
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.permissions).toEqual(['activeTab', 'scripting', 'storage']);
-    expect(manifest.host_permissions.every((origin) => origin.startsWith('https://'))).toBe(true);
-    expect(extensionApi.DEFAULT_API_BASE_URL.startsWith('https://')).toBe(true);
-    expect(extensionApi.DEFAULT_WEB_APP_URL.startsWith('https://')).toBe(true);
+    expect(manifest.host_permissions).toEqual(['https://careertrack-yuht.onrender.com/*']);
+    expect(extensionApi.DEFAULT_API_BASE_URL).toBe(
+      'https://careertrack-yuht.onrender.com/api'
+    );
+    expect(extensionApi.DEFAULT_WEB_APP_URL).toBe('https://careertrack-lilac.vercel.app');
+
+    const popupHtml = fs.readFileSync(extensionPath('popup', 'popup.html'), 'utf8');
+    expect(popupHtml).toContain('https://careertrack-lilac.vercel.app/profile');
+    expect(popupHtml).toContain('https://careertrack-lilac.vercel.app/saved-jobs');
+
+    const packageFiles = [
+      'manifest.json',
+      'background/service-worker.js',
+      'utils/api.js',
+      'popup/popup.html',
+      'popup/popup.js',
+      'content/content.js',
+      'utils/extractors.js',
+    ];
+    for (const file of packageFiles) {
+      const source = fs.readFileSync(extensionPath(...file.split('/')), 'utf8');
+      expect(source).not.toMatch(/localhost:\d+/i);
+      expect(source).not.toMatch(/your-careertrack-(?:api|app)\.onrender\.com|your-careertrack-app\.vercel\.app/i);
+      expect(source).not.toMatch(/ct_ext_[0-9a-f]{64}/i);
+      expect(source).not.toMatch(/-----BEGIN [A-Z ]*PRIVATE KEY-----/);
+    }
+  });
+
+  it('initializes production URLs on install, migrates stale development defaults, and preserves custom URLs', async () => {
+    const script = fs.readFileSync(extensionPath('background', 'service-worker.js'), 'utf8');
+
+    const runInstall = async (initial) => {
+      const storageArea = createMockStorage(initial);
+      let installListener;
+      globalThis.chrome = {
+        storage: { local: storageArea },
+        runtime: {
+          onInstalled: {
+            addListener(listener) {
+              installListener = listener;
+            },
+          },
+        },
+      };
+
+      new Function(script)();
+      installListener({ reason: 'install' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return storageArea.store;
+    };
+
+    await expect(runInstall({})).resolves.toMatchObject({
+      apiBaseUrl: 'https://careertrack-yuht.onrender.com/api',
+      webAppUrl: 'https://careertrack-lilac.vercel.app',
+    });
+
+    await expect(
+      runInstall({
+        apiBaseUrl: 'http://127.0.0.1:5000/api',
+        webAppUrl: 'https://your-careertrack-app.vercel.app',
+      })
+    ).resolves.toMatchObject({
+      apiBaseUrl: 'https://careertrack-yuht.onrender.com/api',
+      webAppUrl: 'https://careertrack-lilac.vercel.app',
+    });
+
+    await expect(
+      runInstall({
+        apiBaseUrl: 'https://custom.example/api',
+        webAppUrl: 'https://custom.example',
+      })
+    ).resolves.toMatchObject({
+      apiBaseUrl: 'https://custom.example/api',
+      webAppUrl: 'https://custom.example',
+    });
+
+    expect(script).not.toMatch(/localhost:\d+/i);
+    expect(script).not.toContain('http://127.0.0.1');
+  });
+
+  it('sends the scoped token on disconnect and clears local extension credentials', async () => {
+    const storageArea = createMockStorage({
+      extensionToken: 'ct_ext_test-token',
+      connectedUser: { id: 'user-1' },
+    });
+    const fetchMock = vi.fn(async (_url, options) => {
+      expect(options.headers.Authorization).toBe('Bearer ct_ext_test-token');
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    });
+
+    await extensionApi.disconnectExtension({ fetchImpl: fetchMock, storageArea });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://careertrack-yuht.onrender.com/api/extension/disconnect',
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(storageArea.store.extensionToken).toBeUndefined();
+    expect(storageArea.store.connectedUser).toBeUndefined();
   });
 });

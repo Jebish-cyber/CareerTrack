@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import express from 'express';
 import app from '../src/app.js';
-import { validateProductionEnv } from '../src/config/env.js';
+import env, { validateProductionEnv } from '../src/config/env.js';
 import errorHandler from '../src/middleware/errorHandler.js';
 import { createRateLimiter } from '../src/middleware/rateLimiter.js';
 import { getAuthCookieOptions } from '../src/utils/jwt.js';
@@ -12,8 +12,12 @@ describe('Backend Security Hardening (Headers, CORS, Rate Limiter, Error Masking
   let mainBaseUrl;
   let rateServer;
   let rateBaseUrl;
+  let originalExtensionIds;
 
   before(async () => {
+    originalExtensionIds = env.chromeExtensionIds;
+    env.chromeExtensionIds = ['abcdefghijklmnopabcdefghijklmnop'];
+
     mainServer = await new Promise((resolve) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
     });
@@ -45,6 +49,7 @@ describe('Backend Security Hardening (Headers, CORS, Rate Limiter, Error Masking
   });
 
   after(async () => {
+    env.chromeExtensionIds = originalExtensionIds;
     await Promise.all([
       new Promise((resolve) => mainServer.close(resolve)),
       new Promise((resolve) => rateServer.close(resolve)),
@@ -74,6 +79,38 @@ describe('Backend Security Hardening (Headers, CORS, Rate Limiter, Error Masking
       headers: { Origin: 'https://evil-attacker.example.com' },
     });
     assert.equal(res.headers.get('access-control-allow-origin'), null);
+  });
+
+  it('allows only the configured extension ID on the extension API paths without credentials', async () => {
+    const extensionOrigin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const allowed = await fetch(`${mainBaseUrl}/api/saved-jobs`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: extensionOrigin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    });
+    assert.equal(allowed.headers.get('access-control-allow-origin'), extensionOrigin);
+    assert.equal(allowed.headers.get('access-control-allow-credentials'), null);
+
+    const unlisted = await fetch(`${mainBaseUrl}/api/saved-jobs`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba',
+        'Access-Control-Request-Method': 'POST',
+      },
+    });
+    assert.equal(unlisted.headers.get('access-control-allow-origin'), null);
+
+    const wrongPath = await fetch(`${mainBaseUrl}/api/applications`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: extensionOrigin,
+        'Access-Control-Request-Method': 'GET',
+      },
+    });
+    assert.equal(wrongPath.headers.get('access-control-allow-origin'), null);
   });
 
   it('enforces rate limiting with 429 and Retry-After headers when limit is exceeded', async () => {

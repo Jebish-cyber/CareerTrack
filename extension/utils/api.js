@@ -1,6 +1,6 @@
 (function initExtensionApi(root) {
-  const DEFAULT_API_BASE_URL = 'https://your-careertrack-api.onrender.com/api';
-  const DEFAULT_WEB_APP_URL = 'https://your-careertrack-app.vercel.app';
+  const DEFAULT_API_BASE_URL = 'https://careertrack-yuht.onrender.com/api';
+  const DEFAULT_WEB_APP_URL = 'https://careertrack-lilac.vercel.app';
   const STORAGE_KEYS = {
     TOKEN: 'extensionToken',
     USER: 'connectedUser',
