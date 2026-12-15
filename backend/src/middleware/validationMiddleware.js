@@ -12,6 +12,11 @@ import {
   EMAIL_CLASSIFICATIONS,
   EMAIL_REVIEW_STATUSES,
 } from '../models/DetectedEmail.js';
+import {
+  GMAIL_ACCESS_REQUEST_STATUSES,
+  isValidGmailAddress,
+  normalizeGmailAddress,
+} from '../models/GmailAccessRequest.js';
 import { GMAIL_OAUTH_OPERATIONS } from '../models/GmailOAuthState.js';
 import { REMINDER_STATUSES, REMINDER_TYPES } from '../models/Reminder.js';
 import { isValidTimezone } from '../services/automationService.js';
@@ -645,7 +650,7 @@ export const validateSavedJobQuery = (req, _res, next) => {
  * Validates GET /api/gmail/auth query parameters.
  */
 export const validateGmailAuthQuery = (req, _res, next) => {
-  const { mode, connectionId } = req.query;
+  const { mode, connectionId, requestId, email } = req.query;
   const errors = [];
 
   if (mode !== undefined && mode !== '' && !GMAIL_OAUTH_OPERATIONS.includes(mode)) {
@@ -657,6 +662,17 @@ export const validateGmailAuthQuery = (req, _res, next) => {
 
   if (connectionId !== undefined && connectionId !== '' && !mongoose.Types.ObjectId.isValid(connectionId)) {
     errors.push({ field: 'connectionId', message: 'Invalid connectionId parameter.' });
+  }
+
+  if (requestId !== undefined && requestId !== '' && !mongoose.Types.ObjectId.isValid(requestId)) {
+    errors.push({ field: 'requestId', message: 'Invalid requestId parameter.' });
+  }
+
+  if (email !== undefined && email !== '' && !isValidGmailAddress(email)) {
+    errors.push({
+      field: 'email',
+      message: 'Please provide a valid Gmail address (e.g., name@gmail.com).',
+    });
   }
 
   if (mode === 'reconnect' && (!connectionId || !mongoose.Types.ObjectId.isValid(connectionId))) {
@@ -1047,3 +1063,108 @@ export const validateCreateCustomReminder = (req, _res, next) => {
   req.body = sanitized;
   next();
 };
+
+/**
+ * Validates POST /api/gmail/access-requests payload.
+ */
+export const validateCreateGmailAccessRequest = (req, _res, next) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return next(new AppError('Request body must be a JSON object.', 400));
+  }
+
+  const normalizedEmail = normalizeGmailAddress(body.email);
+  if (!isValidGmailAddress(normalizedEmail)) {
+    return next(
+      new AppError(
+        'Please provide a valid Gmail address (e.g., name@gmail.com).',
+        400,
+        [{ field: 'email', message: 'Please provide a valid Gmail address (e.g., name@gmail.com).' }]
+      )
+    );
+  }
+
+  req.body = { email: normalizedEmail };
+  next();
+};
+
+/**
+ * Validates GET /api/admin/gmail/access-requests query parameters.
+ */
+export const validateAdminAccessRequestsQuery = (req, _res, next) => {
+  const { status } = req.query;
+  const errors = [];
+
+  for (const key of Object.keys(req.query)) {
+    if (key.includes('$') || key.includes('[') || key.includes(']')) {
+      errors.push({ field: key, message: 'Invalid query parameter.' });
+    }
+  }
+
+  if (
+    status !== undefined &&
+    status !== '' &&
+    status !== 'all' &&
+    !GMAIL_ACCESS_REQUEST_STATUSES.includes(status)
+  ) {
+    errors.push({
+      field: 'status',
+      message: `status must be one of: ${GMAIL_ACCESS_REQUEST_STATUSES.join(', ')}, all.`,
+    });
+  }
+
+  if (errors.length > 0) {
+    return next(new AppError(errors[0].message, 400, errors));
+  }
+  next();
+};
+
+const validateAdminReviewBody = ({ requireGoogleTestUserConfirmation }) => (req, _res, next) => {
+  const body = req.body === undefined ? {} : req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return next(new AppError('Request body must be a JSON object.', 400));
+  }
+
+  const errors = [];
+  const sanitized = { adminNotes: '' };
+
+  if (requireGoogleTestUserConfirmation) {
+    if (body.confirmAddedToGoogleTestUsers !== true) {
+      errors.push({
+        field: 'confirmAddedToGoogleTestUsers',
+        message:
+          'Please confirm that the requested Gmail address has already been added to Google Cloud Console Audience Test Users before approving.',
+      });
+    } else {
+      sanitized.confirmAddedToGoogleTestUsers = true;
+    }
+  }
+
+  if (body.adminNotes !== undefined && body.adminNotes !== null) {
+    if (typeof body.adminNotes !== 'string') {
+      errors.push({ field: 'adminNotes', message: 'adminNotes must be a string.' });
+    } else if (body.adminNotes.trim().length > 500) {
+      errors.push({
+        field: 'adminNotes',
+        message: 'adminNotes cannot exceed 500 characters.',
+      });
+    } else {
+      sanitized.adminNotes = body.adminNotes.trim();
+    }
+  }
+
+  if (errors.length > 0) {
+    return next(new AppError(errors[0].message, 400, errors));
+  }
+
+  req.body = sanitized;
+  next();
+};
+
+export const validateApproveGmailAccessRequest = validateAdminReviewBody({
+  requireGoogleTestUserConfirmation: true,
+});
+
+export const validateRejectGmailAccessRequest = validateAdminReviewBody({
+  requireGoogleTestUserConfirmation: false,
+});

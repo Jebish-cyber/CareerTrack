@@ -82,6 +82,7 @@ export const startTestServer = async (appModule) => {
         mongoose.connection.db.collection('extensiontokens').deleteMany({ user: { $in: ids } }),
         mongoose.connection.db.collection('extensionpairingcodes').deleteMany({ user: { $in: ids } }),
         mongoose.connection.db.collection('gmailconnections').deleteMany({ user: { $in: ids } }),
+        mongoose.connection.db.collection('gmailaccessrequests').deleteMany({ userId: { $in: ids } }),
         mongoose.connection.db.collection('gmailoauthstates').deleteMany({ user: { $in: ids } }),
         mongoose.connection.db.collection('detectedemails').deleteMany({ user: { $in: ids } }),
         mongoose.connection.db.collection('automationsettings').deleteMany({ user: { $in: ids } }),

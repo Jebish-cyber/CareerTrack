@@ -24,6 +24,24 @@ export const getGmailStatus = async (config = {}) => {
   return data;
 };
 
+export const requestGmailAccess = async (email) => {
+  const response = await api.post('/gmail/access-requests', { email });
+  const data = response.data;
+  if (!data || data.success === false || !data.request) {
+    throw new Error('Unable to submit Gmail synchronization access request.');
+  }
+  return data;
+};
+
+export const getMyGmailAccessRequests = async (config = {}) => {
+  const response = await api.get('/gmail/access-requests/my', config);
+  const data = response.data;
+  if (!data || data.success === false || !Array.isArray(data.requests)) {
+    throw new Error('Invalid Gmail access requests response received from server.');
+  }
+  return data;
+};
+
 export const syncGmailEmails = async (payload = {}) => {
   const { connectionId, ...rest } = payload || {};
   const response = connectionId

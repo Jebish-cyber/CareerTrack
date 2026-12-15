@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import app from '../src/app.js';
 import Application from '../src/models/Application.js';
+import GmailAccessRequest from '../src/models/GmailAccessRequest.js';
 import GmailConnection from '../src/models/GmailConnection.js';
 import {
   GMAIL_READONLY_SCOPE,
@@ -70,6 +71,17 @@ describe('Gmail OAuth, Classification, Sync, Duplicate Protection & Isolation', 
   it('initiates OAuth with gmail.readonly only, validates single-use CSRF state, encrypts refresh token, and connects Gmail', async () => {
     const anon = new CookieClient(ctx.baseUrl);
     assert.equal((await anon.request('GET', '/gmail/auth')).status, 401);
+
+    // Without administrator approval, initiating Gmail OAuth must be blocked
+    assert.equal((await userA.request('GET', '/gmail/auth')).status, 403);
+
+    await GmailAccessRequest.create({
+      userId: userAId,
+      email: 'alice.candidate@gmail.com',
+      status: 'APPROVED',
+      requestedAt: new Date(),
+      reviewedAt: new Date(),
+    });
 
     const authRes = await userA.request('GET', '/gmail/auth');
     assert.equal(authRes.status, 200);

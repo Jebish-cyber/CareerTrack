@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import app from '../src/app.js';
 import Application from '../src/models/Application.js';
 import DetectedEmail from '../src/models/DetectedEmail.js';
+import GmailAccessRequest from '../src/models/GmailAccessRequest.js';
 import GmailConnection from '../src/models/GmailConnection.js';
 import {
   GMAIL_READONLY_SCOPE,
@@ -43,9 +44,25 @@ describe('Multiple Gmail Accounts Integration (OAuth, Sync, Isolation, Duplicate
   const prevGoogleRedirectUri = process.env.GOOGLE_REDIRECT_URI;
   const prevEncKey = process.env.GMAIL_TOKEN_ENCRYPTION_KEY;
 
-  const connectGoogleAccount = async (client, { email, code, accessToken, refreshToken, mode = 'connect', connectionId = '' }) => {
+  const connectGoogleAccount = async (client, { email, code, accessToken, refreshToken, mode = 'connect', connectionId = '', userId = userAId }) => {
+    if (mode !== 'reconnect') {
+      await GmailAccessRequest.findOneAndUpdate(
+        { userId, email: email.toLowerCase() },
+        {
+          $set: {
+            userId,
+            email: email.toLowerCase(),
+            status: 'APPROVED',
+            requestedAt: new Date(),
+            reviewedAt: new Date(),
+          },
+        },
+        { upsert: true, returnDocument: 'after' }
+      );
+    }
     const query = new URLSearchParams({ mode });
     if (connectionId) query.set('connectionId', connectionId);
+    if (mode !== 'reconnect') query.set('email', email.toLowerCase());
     const authRes = await client.request('GET', `/gmail/auth?${query.toString()}`);
     assert.equal(authRes.status, 200);
     const parsedUrl = new URL(authRes.data.authUrl);
@@ -130,7 +147,7 @@ describe('Multiple Gmail Accounts Integration (OAuth, Sync, Isolation, Duplicate
     assert.notEqual(conn2Id, conn1Id);
 
     const conn3Res = await connectGoogleAccount(userA, {
-      email: 'jebish.college@university.edu',
+      email: 'jebish.work@gmail.com',
       code: 'code-3',
       accessToken: 'acc-token-3',
       refreshToken: 'ref-token-3',
@@ -149,7 +166,7 @@ describe('Multiple Gmail Accounts Integration (OAuth, Sync, Isolation, Duplicate
     assert.equal(statusRes.data.connectedCount, 3);
     assert.deepEqual(
       statusRes.data.accounts.map((a) => a.gmailEmail),
-      ['jebishj76@gmail.com', 'jebishj77@gmail.com', 'jebish.college@university.edu']
+      ['jebishj76@gmail.com', 'jebishj77@gmail.com', 'jebish.work@gmail.com']
     );
     for (const acc of statusRes.data.accounts) {
       assert.equal(acc.encryptedRefreshToken, undefined);

@@ -1,4 +1,5 @@
 import User from '../models/User.js';
+import { isAdminUser } from '../middleware/authMiddleware.js';
 import AppError from '../utils/AppError.js';
 import {
   AUTH_COOKIE_NAME,
@@ -7,12 +8,17 @@ import {
   getClearCookieOptions,
 } from '../utils/jwt.js';
 
-const formatUserResponse = (user) => ({
-  id: user._id,
-  name: user.name,
-  email: user.email,
-  createdAt: user.createdAt,
-});
+const formatUserResponse = (user) => {
+  const admin = isAdminUser(user);
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: admin ? 'admin' : user.role || 'user',
+    isAdmin: admin,
+    createdAt: user.createdAt,
+  };
+};
 
 const sendAuthResponse = (res, user, statusCode, message) => {
   const token = generateAccessToken(user._id);

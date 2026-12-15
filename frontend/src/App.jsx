@@ -1,9 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AdminRoute from './components/auth/AdminRoute';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import PublicOnlyRoute from './components/auth/PublicOnlyRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import DashboardLayout from './layouts/DashboardLayout';
+import AdminGmailAccessPage from './pages/admin/AdminGmailAccessPage';
 import AddApplicationPage from './pages/applications/AddApplicationPage';
 import ApplicationDetailsPage from './pages/applications/ApplicationDetailsPage';
 import ApplicationsPage from './pages/applications/ApplicationsPage';
@@ -38,6 +40,9 @@ function App() {
                 <Route path="/gmail" element={<GmailIntegrationPage />} />
                 <Route path="/automation" element={<AutomationPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route element={<AdminRoute />}>
+                  <Route path="/admin" element={<AdminGmailAccessPage />} />
+                </Route>
               </Route>
             </Route>
 

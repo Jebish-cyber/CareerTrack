@@ -11,6 +11,7 @@ const resolvePageTitle = (pathname) => {
   if (pathname.startsWith('/saved-jobs')) return 'Saved Jobs';
   if (pathname.startsWith('/gmail')) return 'Gmail Integration';
   if (pathname.startsWith('/automation')) return 'Automation Management';
+  if (pathname.startsWith('/admin')) return 'Admin Dashboard';
   if (pathname.startsWith('/profile')) return 'Profile Settings';
   return 'Dashboard';
 };

@@ -3,6 +3,9 @@ import mongoose from 'mongoose';
 import env from '../config/env.js';
 import Application from '../models/Application.js';
 import DetectedEmail from '../models/DetectedEmail.js';
+import GmailAccessRequest, {
+  normalizeGmailAddress,
+} from '../models/GmailAccessRequest.js';
 import GmailConnection from '../models/GmailConnection.js';
 import GmailOAuthState from '../models/GmailOAuthState.js';
 import {
@@ -50,7 +53,10 @@ export const initiateGmailAuth = async (req, res, next) => {
 
   const mode = req.query.mode || 'connect';
   const connectionId = req.query.connectionId || '';
+  const requestedId = req.query.requestId || '';
+  const requestedEmail = normalizeGmailAddress(req.query.email || '');
   let targetConnection = null;
+  let approvedRequest = null;
 
   if (mode === 'reconnect') {
     targetConnection = await GmailConnection.findOne({
@@ -60,6 +66,84 @@ export const initiateGmailAuth = async (req, res, next) => {
 
     if (!targetConnection) {
       return next(new AppError('Gmail connection not found.', 404));
+    }
+
+    const existingReq = await GmailAccessRequest.findOne({
+      userId: req.user._id,
+      email: targetConnection.gmailEmail,
+    });
+
+    if (existingReq && ['PENDING', 'REJECTED'].includes(existingReq.status)) {
+      return next(
+        new AppError(
+          'Gmail synchronization access for this account has not been approved by an administrator.',
+          403
+        )
+      );
+    }
+
+    approvedRequest = existingReq || null;
+  } else {
+    if (requestedId) {
+      approvedRequest = await GmailAccessRequest.findOne({
+        _id: requestedId,
+        userId: req.user._id,
+      });
+    } else if (requestedEmail) {
+      approvedRequest = await GmailAccessRequest.findOne({
+        userId: req.user._id,
+        email: requestedEmail,
+      });
+    } else {
+      approvedRequest = await GmailAccessRequest.findOne({
+        userId: req.user._id,
+        status: 'APPROVED',
+      }).sort({ reviewedAt: -1, requestedAt: -1 });
+    }
+
+    if (!approvedRequest) {
+      const latestRequest = await GmailAccessRequest.findOne({
+        userId: req.user._id,
+      }).sort({ requestedAt: -1, createdAt: -1 });
+
+      if (latestRequest?.status === 'PENDING') {
+        return next(
+          new AppError(
+            'Your Gmail synchronization access request is pending administrator approval.',
+            403
+          )
+        );
+      }
+      if (latestRequest?.status === 'REJECTED') {
+        return next(
+          new AppError(
+            'Your Gmail synchronization access request was declined by the administrator.',
+            403
+          )
+        );
+      }
+      return next(
+        new AppError(
+          'Gmail synchronization access must be requested and approved by an administrator before connecting.',
+          403
+        )
+      );
+    }
+
+    if (approvedRequest.status !== 'APPROVED') {
+      const statusMessages = {
+        PENDING: 'Your Gmail synchronization access request is still pending administrator approval.',
+        REJECTED: 'Your Gmail synchronization access request was declined by the administrator.',
+        CONNECTED:
+          'This Gmail address is already connected. Request approval for another Gmail address to connect a new account.',
+      };
+      return next(
+        new AppError(
+          statusMessages[approvedRequest.status] ||
+            'Gmail synchronization access must be approved before connecting.',
+          403
+        )
+      );
     }
   }
 
@@ -76,13 +160,16 @@ export const initiateGmailAuth = async (req, res, next) => {
     stateHash,
     operation: mode,
     targetConnection: targetConnection ? targetConnection._id : null,
+    accessRequest: approvedRequest ? approvedRequest._id : null,
+    expectedGmailEmail:
+      targetConnection?.gmailEmail || approvedRequest?.email || '',
     expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS),
   });
 
   const authUrl = buildGoogleAuthUrl({
     state: rawState,
     config,
-    loginHint: targetConnection?.gmailEmail || '',
+    loginHint: targetConnection?.gmailEmail || approvedRequest?.email || '',
   });
 
   if (req.query.redirect === 'true') {
@@ -159,6 +246,51 @@ export const handleGmailCallback = async (req, res, next) => {
       return next(new AppError('Google profile did not include an email address.', 400));
     }
     return failRedirect('missing_email');
+  }
+
+  if (stateRecord.operation !== 'reconnect') {
+    if (stateRecord.accessRequest) {
+      const accessReq = await GmailAccessRequest.findOne({
+        _id: stateRecord.accessRequest,
+        userId: stateRecord.user,
+      });
+
+      if (!accessReq || accessReq.status !== 'APPROVED') {
+        if (req.query.format === 'json') {
+          return next(
+            new AppError(
+              'Gmail synchronization access has not been approved for this request.',
+              403
+            )
+          );
+        }
+        return failRedirect('access_not_approved');
+      }
+
+      if (profileEmail !== accessReq.email.toLowerCase()) {
+        if (req.query.format === 'json') {
+          return next(
+            new AppError(
+              `Gmail account mismatch: your approved request is for ${accessReq.email}, but you authorized ${profileEmail}.`,
+              403
+            )
+          );
+        }
+        return failRedirect('approved_account_mismatch');
+      }
+    } else if (stateRecord.expectedGmailEmail) {
+      if (profileEmail !== stateRecord.expectedGmailEmail.toLowerCase()) {
+        if (req.query.format === 'json') {
+          return next(
+            new AppError(
+              `Gmail account mismatch: expected ${stateRecord.expectedGmailEmail}, but you authorized ${profileEmail}.`,
+              403
+            )
+          );
+        }
+        return failRedirect('approved_account_mismatch');
+      }
+    }
   }
 
   const accessTokenExpiresAt = new Date(
@@ -274,6 +406,18 @@ export const handleGmailCallback = async (req, res, next) => {
         { $set: { gmailConnection: connection._id } }
       ),
     ]);
+  }
+
+  if (stateRecord.accessRequest) {
+    await GmailAccessRequest.updateOne(
+      { _id: stateRecord.accessRequest, userId: stateRecord.user },
+      { $set: { status: 'CONNECTED' } }
+    );
+  } else {
+    await GmailAccessRequest.updateOne(
+      { userId: stateRecord.user, email: profileEmail, status: 'APPROVED' },
+      { $set: { status: 'CONNECTED' } }
+    );
   }
 
   if (req.query.format === 'json') {
@@ -671,6 +815,17 @@ export const disconnectAllGmail = async (req, res) => {
   if (connections.length > 0) {
     await Promise.allSettled(connections.map((conn) => revokeConnectionToken(conn)));
     await GmailConnection.deleteMany({ user: req.user._id });
+    const disconnectedEmails = connections.map((c) => c.gmailEmail).filter(Boolean);
+    if (disconnectedEmails.length > 0) {
+      await GmailAccessRequest.updateMany(
+        {
+          userId: req.user._id,
+          email: { $in: disconnectedEmails },
+          status: 'CONNECTED',
+        },
+        { $set: { status: 'APPROVED' } }
+      );
+    }
   }
 
   res.status(200).json({
@@ -710,6 +865,14 @@ export const disconnectGmail = async (req, res, next) => {
 
   await revokeConnectionToken(connection);
   await GmailConnection.deleteOne({ _id: connection._id, user: req.user._id });
+  await GmailAccessRequest.updateOne(
+    {
+      userId: req.user._id,
+      email: connection.gmailEmail,
+      status: 'CONNECTED',
+    },
+    { $set: { status: 'APPROVED' } }
+  );
 
   res.status(200).json({
     success: true,

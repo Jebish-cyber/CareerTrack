@@ -11,6 +11,15 @@ const chromeExtensionIds = (process.env.CHROME_EXTENSION_IDS || '')
   .split(',')
   .map((id) => id.trim().toLowerCase())
   .filter((id) => /^[a-p]{32}$/.test(id));
+const adminNotificationEmail = (
+  process.env.ADMIN_NOTIFICATION_EMAIL || 'jebishj76@gmail.com'
+)
+  .trim()
+  .toLowerCase();
+const adminEmails = (process.env.ADMIN_EMAILS || adminNotificationEmail)
+  .split(',')
+  .map((email) => email.trim().toLowerCase())
+  .filter(Boolean);
 
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -29,6 +38,17 @@ const env = {
   googleRedirectUri:
     process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/gmail/callback',
   gmailTokenEncryptionKey: process.env.GMAIL_TOKEN_ENCRYPTION_KEY || '',
+  adminNotificationEmail,
+  adminEmails,
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: Number(process.env.SMTP_PORT) || 587,
+  smtpSecure: process.env.SMTP_SECURE === 'true' || Number(process.env.SMTP_PORT) === 465,
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  emailFrom: process.env.EMAIL_FROM || process.env.SMTP_USER || '',
+  gmailAccessRequestRateLimitWindowMs:
+    Number(process.env.GMAIL_ACCESS_REQUEST_RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  gmailAccessRequestRateLimitMax: Number(process.env.GMAIL_ACCESS_REQUEST_RATE_LIMIT_MAX) || 10,
   automationTickMs: Number(process.env.AUTOMATION_TICK_MS) || 60_000,
   automationSchedulerEnabled: process.env.AUTOMATION_SCHEDULER_ENABLED !== 'false',
 };

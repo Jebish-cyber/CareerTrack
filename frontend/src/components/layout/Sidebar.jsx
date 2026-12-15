@@ -9,6 +9,7 @@ import {
   LogOut,
   Mail,
   PlusCircle,
+  ShieldCheck,
   User,
   X,
 } from 'lucide-react';
@@ -31,6 +32,10 @@ const NAV_ITEMS = [
 function Sidebar({ isOpen, onClose }) {
   const { user, logout } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const isAdmin = user?.role === 'admin' || user?.isAdmin === true;
+  const navItems = isAdmin
+    ? [...NAV_ITEMS, { to: '/admin', label: 'Admin Access', icon: ShieldCheck }]
+    : NAV_ITEMS;
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -88,7 +93,7 @@ function Sidebar({ isOpen, onClose }) {
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-5" aria-label="Main navigation">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

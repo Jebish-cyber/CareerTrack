@@ -28,6 +28,22 @@ services:
         sync: false
       - key: GMAIL_TOKEN_ENCRYPTION_KEY
         sync: false
+      - key: ADMIN_NOTIFICATION_EMAIL
+        value: jebishj76@gmail.com
+      - key: ADMIN_EMAILS
+        value: jebishj76@gmail.com
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: AUTOMATION_SCHEDULER_ENABLED
         value: "true"
       - key: AUTOMATION_TICK_MS

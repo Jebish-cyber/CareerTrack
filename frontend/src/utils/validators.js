@@ -1,7 +1,18 @@
 import { APPLICATION_STATUSES, JOB_TYPES } from './constants';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GMAIL_EMAIL_REGEX =
+  /^(?!\.)(?!.*\.\.)[a-z0-9._+-]+(?<!\.)@(gmail|googlemail)\.com$/;
 const PASSWORD_COMPLEXITY_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
+
+export const normalizeGmailAddress = (email) =>
+  typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+export const isValidGmailAddress = (email) => {
+  const normalized = normalizeGmailAddress(email);
+  if (!normalized || normalized.length > 254) return false;
+  return GMAIL_EMAIL_REGEX.test(normalized);
+};
 
 export const validateLoginForm = ({ email, password }) => {
   const errors = {};

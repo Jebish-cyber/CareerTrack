@@ -25,6 +25,17 @@ const gmailOAuthStateSchema = new mongoose.Schema(
       ref: 'GmailConnection',
       default: null,
     },
+    accessRequest: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'GmailAccessRequest',
+      default: null,
+    },
+    expectedGmailEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: '',
+    },
     expiresAt: {
       type: Date,
       required: true,

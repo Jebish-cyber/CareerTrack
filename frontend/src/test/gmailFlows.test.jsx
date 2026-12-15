@@ -24,7 +24,7 @@ describe('Gmail Integration Review UI', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders disconnected state and empty state when Gmail is not connected', async () => {
+  it('renders access request flow when unapproved, validates email, shows pending/rejected status, and unlocks Connect Gmail once approved', async () => {
     vi.spyOn(gmailService, 'getGmailStatus').mockResolvedValue({
       success: true,
       configured: true,
@@ -40,11 +40,80 @@ describe('Gmail Integration Review UI', () => {
       total: 0,
     });
 
+    let myRequests = [];
+    const myRequestsSpy = vi
+      .spyOn(gmailService, 'getMyGmailAccessRequests')
+      .mockImplementation(async () => ({
+        success: true,
+        requests: myRequests,
+        latestRequest: myRequests[0] || null,
+      }));
+
+    const requestAccessSpy = vi
+      .spyOn(gmailService, 'requestGmailAccess')
+      .mockImplementation(async (email) => {
+        const created = {
+          id: 'req-1',
+          email,
+          status: 'PENDING',
+          requestedAt: '2026-12-14T10:00:00.000Z',
+          adminNotes: '',
+        };
+        myRequests = [created];
+        return {
+          success: true,
+          message:
+            'Gmail synchronization access request submitted. Your request will be reviewed by the administrator.',
+          request: created,
+        };
+      });
+
+    const user = userEvent.setup();
     renderGmailPage();
 
-    expect(await screen.findByText('Disconnected')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Connect Gmail/i })).toBeInTheDocument();
+    expect(await screen.findByText('Connect Your Gmail Account')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Request access to CareerTrack Gmail synchronization. Your request will be reviewed by the administrator.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Connect Gmail/i })).not.toBeInTheDocument();
     expect(screen.getByText('No potential application confirmations')).toBeInTheDocument();
+
+    // Rejects invalid non-Gmail email client-side
+    const emailInput = screen.getByLabelText('Gmail Address');
+    await user.type(emailInput, 'user@yahoo.com');
+    await user.click(screen.getByRole('button', { name: /Request Gmail Access/i }));
+    expect(
+      await screen.findByText(/Please enter a valid Gmail address/i)
+    ).toBeInTheDocument();
+    expect(requestAccessSpy).not.toHaveBeenCalled();
+
+    // Submits valid Gmail address -> shows PENDING state
+    await user.clear(emailInput);
+    await user.type(emailInput, 'candidate.user@gmail.com');
+    await user.click(screen.getByRole('button', { name: /Request Gmail Access/i }));
+
+    expect(requestAccessSpy).toHaveBeenCalledWith('candidate.user@gmail.com');
+    expect(await screen.findByTestId('gmail-access-status-badge')).toHaveTextContent('PENDING');
+    expect(screen.queryByRole('button', { name: /Connect Gmail/i })).not.toBeInTheDocument();
+
+    // Admin approves in background -> Check Request Status unlocks Connect Gmail button
+    myRequests = [
+      {
+        id: 'req-1',
+        email: 'candidate.user@gmail.com',
+        status: 'APPROVED',
+        requestedAt: '2026-12-14T10:00:00.000Z',
+        reviewedAt: '2026-12-14T10:15:00.000Z',
+        adminNotes: 'Added to Google test users.',
+      },
+    ];
+
+    await user.click(screen.getByRole('button', { name: /Check Request Status/i }));
+    expect(myRequestsSpy).toHaveBeenCalled();
+    expect(await screen.findByTestId('gmail-access-status-badge')).toHaveTextContent('APPROVED');
+    expect(screen.getByRole('button', { name: /Connect Gmail/i })).toBeInTheDocument();
   });
 
   it('syncs Gmail, allows editing and confirming potential applications, separates other updates, ignores, and disconnects', async () => {
@@ -137,6 +206,11 @@ describe('Gmail Integration Review UI', () => {
         connected = false;
         return { success: true };
       });
+    vi.spyOn(gmailService, 'getMyGmailAccessRequests').mockResolvedValue({
+      success: true,
+      requests: [],
+      latestRequest: null,
+    });
 
     const user = userEvent.setup();
     renderGmailPage('/gmail?gmail=connected');
@@ -324,6 +398,11 @@ describe('Gmail Integration Review UI', () => {
         accounts = [];
         return { success: true };
       });
+    vi.spyOn(gmailService, 'getMyGmailAccessRequests').mockResolvedValue({
+      success: true,
+      requests: [],
+      latestRequest: null,
+    });
 
     const user = userEvent.setup();
     renderGmailPage();
