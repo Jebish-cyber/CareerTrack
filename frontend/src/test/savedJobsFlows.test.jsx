@@ -197,4 +197,50 @@ describe('Saved Jobs Page & Extension Pairing UI', () => {
     expect(revokeSpy).toHaveBeenCalledWith('tok-1');
     expect(await screen.findByText('Extension access revoked.')).toBeInTheDocument();
   });
+
+  it('displays Chrome Extension download button, manifest version, and installation steps on ProfilePage and SavedJobsPage', async () => {
+    vi.spyOn(gmailService, 'getGmailStatus').mockResolvedValue({
+      success: true,
+      configured: true,
+      connected: false,
+      status: 'disconnected',
+      gmailEmail: '',
+      lastSyncedAt: null,
+    });
+    vi.spyOn(extensionService, 'getExtensionTokens').mockResolvedValue({
+      success: true,
+      tokens: [],
+    });
+    vi.spyOn(savedJobService, 'getSavedJobs').mockResolvedValue({
+      success: true,
+      savedJobs: [],
+      total: 0,
+    });
+
+    const assertExtensionDownloadSection = () => {
+      expect(screen.getByText('CareerTrack Chrome Extension')).toBeInTheDocument();
+      expect(screen.getByTestId('extension-version-badge')).toHaveTextContent('v1.0.0');
+
+      const downloadLink = screen.getByRole('link', { name: /Download Extension/i });
+      expect(downloadLink).toHaveAttribute('href', '/downloads/CareerTrack-Extension.zip');
+      expect(downloadLink).toHaveAttribute('download', 'CareerTrack-Extension.zip');
+
+      expect(screen.getByText('Download the ZIP')).toBeInTheDocument();
+      expect(screen.getByText('Extract it')).toBeInTheDocument();
+      expect(screen.getByText('Open chrome://extensions')).toBeInTheDocument();
+      expect(screen.getByText('Enable Developer mode')).toBeInTheDocument();
+      expect(
+        screen.getByText('Click Load unpacked and select the extracted folder')
+      ).toBeInTheDocument();
+    };
+
+    const { unmount } = renderPage(<ProfilePage />, '/profile');
+    expect(await screen.findByText('CareerTrack Chrome Extension')).toBeInTheDocument();
+    assertExtensionDownloadSection();
+    unmount();
+
+    renderPage(<SavedJobsPage />, '/saved-jobs');
+    expect(await screen.findByText('No saved jobs yet')).toBeInTheDocument();
+    assertExtensionDownloadSection();
+  });
 });

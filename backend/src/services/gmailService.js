@@ -103,10 +103,12 @@ export const exchangeCodeForTokens = async ({ code, config }) => {
   );
 
   if (!response.ok || !data?.access_token) {
-    throw new AppError(
+    const err = new AppError(
       data?.error_description || 'Failed to exchange Google authorization code.',
       401
     );
+    err.code = 'GMAIL_OAUTH_ERROR';
+    throw err;
   }
 
   return data;

@@ -26,17 +26,26 @@ export const isAdminUser = (user) => {
   return getConfiguredAdminEmails().includes(email);
 };
 
+const createAuthError = (message, code) => {
+  const err = new AppError(message, 401);
+  err.code = code;
+  return err;
+};
+
 /**
- * Extracts JWT from HTTP-only cookie or Authorization Bearer header.
+ * Extracts JWT from Authorization Bearer header or HTTP-only cookie.
  */
 const extractToken = (req) => {
-  if (req.cookies?.[AUTH_COOKIE_NAME]) {
-    return req.cookies[AUTH_COOKIE_NAME];
-  }
-
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.slice(7).trim();
+    const bearerToken = authHeader.slice(7).trim();
+    if (bearerToken) {
+      return bearerToken;
+    }
+  }
+
+  if (req.cookies?.[AUTH_COOKIE_NAME]) {
+    return req.cookies[AUTH_COOKIE_NAME];
   }
 
   return null;
@@ -50,19 +59,19 @@ export const protect = async (req, _res, next) => {
   const token = extractToken(req);
 
   if (!token) {
-    return next(new AppError('Authentication required. Please log in.', 401));
+    return next(createAuthError('Authentication required. Please log in.', 'AUTH_REQUIRED'));
   }
 
   const decoded = verifyAccessToken(token);
   if (!decoded?.id || !mongoose.Types.ObjectId.isValid(decoded.id)) {
-    return next(new AppError('Invalid authentication token.', 401));
+    return next(createAuthError('Invalid authentication token.', 'TOKEN_INVALID'));
   }
 
   const user = await User.findById(decoded.id);
 
   if (!user) {
     return next(
-      new AppError('User associated with this token no longer exists.', 401)
+      createAuthError('User associated with this token no longer exists.', 'AUTH_USER_NOT_FOUND')
     );
   }
 
@@ -76,7 +85,7 @@ export const protect = async (req, _res, next) => {
  */
 export const requireAdmin = (req, _res, next) => {
   if (!req.user) {
-    return next(new AppError('Authentication required. Please log in.', 401));
+    return next(createAuthError('Authentication required. Please log in.', 'AUTH_REQUIRED'));
   }
 
   if (!isAdminUser(req.user)) {

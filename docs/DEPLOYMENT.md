@@ -68,7 +68,7 @@ SPA routing and security headers are configured in [frontend/vercel.json](file:/
 ### Required Frontend Environment Variables on Vercel
 | Key | Value / Guidance |
 | --- | --- |
-| `VITE_API_URL` | `https://<your-backend>.onrender.com/api` (HTTPS, no trailing slash) |
+| `VITE_API_URL` | `/api` (recommended on Vercel to use the same-origin proxy in `vercel.json` so HTTP-only cookies stay first-party on Mobile Safari) or `https://<your-backend>.onrender.com/api` |
 
 ---
 

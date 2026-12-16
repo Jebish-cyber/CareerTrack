@@ -114,10 +114,12 @@ export const getValidAccessToken = async (connection, config) => {
       'Gmail refresh token is missing. Please reconnect your Gmail account.';
     connection.lastSyncErrorAt = new Date();
     await connection.save();
-    throw new AppError(
+    const missingTokenErr = new AppError(
       'Gmail refresh token is missing. Please reconnect your Gmail account.',
       401
     );
+    missingTokenErr.code = 'GMAIL_TOKEN_MISSING';
+    throw missingTokenErr;
   }
 
   try {

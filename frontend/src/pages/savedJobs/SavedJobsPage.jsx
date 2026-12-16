@@ -18,6 +18,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import EmptyState from '../../components/common/EmptyState';
 import ErrorMessage from '../../components/common/ErrorMessage';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import ChromeExtensionSection from '../../components/extension/ChromeExtensionSection';
 import useDebounce from '../../hooks/useDebounce';
 import useToast from '../../hooks/useToast';
 import {
@@ -350,6 +351,8 @@ function SavedJobsPage() {
           })}
         </div>
       )}
+
+      <ChromeExtensionSection />
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}

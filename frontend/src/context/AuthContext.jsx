@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AuthContext from './authContextObject';
-import { setUnauthorizedHandler } from '../services/api';
+import { clearAccessToken, setUnauthorizedHandler } from '../services/api';
 import {
   getCurrentUser,
   loginUser,
@@ -13,17 +13,28 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionNotice, setSessionNotice] = useState('');
+  const userRef = useRef(null);
+  const isLoggingOutRef = useRef(false);
+
+  const updateUserState = useCallback((nextUser) => {
+    userRef.current = nextUser || null;
+    setUser(nextUser || null);
+  }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      setUser(null);
+      if (!userRef.current || isLoggingOutRef.current) {
+        return;
+      }
+      clearAccessToken();
+      updateUserState(null);
       setSessionNotice('Your session has expired. Please sign in again.');
     });
 
     return () => {
       setUnauthorizedHandler(null);
     };
-  }, []);
+  }, [updateUserState]);
 
   useEffect(() => {
     let isMounted = true;
@@ -31,12 +42,12 @@ export function AuthProvider({ children }) {
     getCurrentUser()
       .then((data) => {
         if (isMounted) {
-          setUser(data?.user || null);
+          updateUserState(data?.user || null);
         }
       })
       .catch(() => {
         if (isMounted) {
-          setUser(null);
+          updateUserState(null);
         }
       })
       .finally(() => {
@@ -48,7 +59,7 @@ export function AuthProvider({ children }) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [updateUserState]);
 
   const clearSessionNotice = useCallback(() => {
     setSessionNotice('');
@@ -56,34 +67,39 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (credentials) => {
     setSessionNotice('');
+    isLoggingOutRef.current = false;
     const data = await loginUser(credentials);
-    setUser(data?.user || null);
+    updateUserState(data?.user || null);
     return data;
-  }, []);
+  }, [updateUserState]);
 
   const register = useCallback(async (payload) => {
     setSessionNotice('');
+    isLoggingOutRef.current = false;
     const data = await registerUser(payload);
-    setUser(data?.user || null);
+    updateUserState(data?.user || null);
     return data;
-  }, []);
+  }, [updateUserState]);
 
   const logout = useCallback(async () => {
+    isLoggingOutRef.current = true;
     setSessionNotice('');
+    clearAccessToken();
     try {
       await logoutUser();
     } finally {
-      setUser(null);
+      updateUserState(null);
+      isLoggingOutRef.current = false;
     }
-  }, []);
+  }, [updateUserState]);
 
   const updateProfile = useCallback(async (payload) => {
     const data = await updateProfileApi(payload);
     if (data?.user) {
-      setUser(data.user);
+      updateUserState(data.user);
     }
     return data;
-  }, []);
+  }, [updateUserState]);
 
   const value = useMemo(
     () => ({

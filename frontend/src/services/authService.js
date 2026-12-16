@@ -1,4 +1,4 @@
-import api from './api';
+import api, { clearAccessToken, setAccessToken } from './api';
 
 const ensureUserResponse = (data) => {
   if (!data || data.success === false || !data.user || typeof data.user !== 'object') {
@@ -9,15 +9,24 @@ const ensureUserResponse = (data) => {
 
 export const loginUser = async ({ email, password }) => {
   const response = await api.post('/auth/login', { email, password });
-  return ensureUserResponse(response.data);
+  const data = ensureUserResponse(response.data);
+  if (data.token) {
+    setAccessToken(data.token);
+  }
+  return data;
 };
 
 export const registerUser = async ({ name, email, password }) => {
   const response = await api.post('/auth/register', { name, email, password });
-  return ensureUserResponse(response.data);
+  const data = ensureUserResponse(response.data);
+  if (data.token) {
+    setAccessToken(data.token);
+  }
+  return data;
 };
 
 export const logoutUser = async () => {
+  clearAccessToken();
   const response = await api.post('/auth/logout');
   return response.data;
 };

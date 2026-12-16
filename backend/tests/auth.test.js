@@ -96,14 +96,17 @@ describe('Authentication & Authorization API', () => {
     const anon = new CookieClient(ctx.baseUrl);
     const noAuthMe = await anon.request('GET', '/auth/me');
     assert.equal(noAuthMe.status, 401);
+    assert.equal(noAuthMe.data.code, 'AUTH_REQUIRED');
 
     const noAuthApps = await anon.request('GET', '/applications');
     assert.equal(noAuthApps.status, 401);
+    assert.equal(noAuthApps.data.code, 'AUTH_REQUIRED');
 
     const invalidClient = new CookieClient(ctx.baseUrl);
     invalidClient.cookies.set('token', 'not.a.valid.jwt');
     const invalidRes = await invalidClient.request('GET', '/auth/me');
     assert.equal(invalidRes.status, 401);
+    assert.equal(invalidRes.data.code, 'TOKEN_INVALID');
 
     const malformedIdToken = jwt.sign({ id: 'not-an-objectid' }, env.jwtSecret, {
       expiresIn: '1h',
@@ -112,6 +115,7 @@ describe('Authentication & Authorization API', () => {
     malformedClient.cookies.set('token', malformedIdToken);
     const malformedRes = await malformedClient.request('GET', '/auth/me');
     assert.equal(malformedRes.status, 401);
+    assert.equal(malformedRes.data.code, 'TOKEN_INVALID');
 
     const expiredToken = jwt.sign(
       { id: '507f1f77bcf86cd799439011' },
@@ -122,7 +126,37 @@ describe('Authentication & Authorization API', () => {
     expiredClient.cookies.set('token', expiredToken);
     const expiredRes = await expiredClient.request('GET', '/applications');
     assert.equal(expiredRes.status, 401);
+    assert.equal(expiredRes.data.code, 'TOKEN_EXPIRED');
     assert.match(expiredRes.data.message, /expired/i);
+  });
+
+  it('authenticates via Authorization Bearer even when cookies are blocked or stale', async () => {
+    const regClient = new CookieClient(ctx.baseUrl);
+    const { res } = await ctx.registerTestUser(regClient, { name: 'Bearer User' });
+    const accessToken = res.data.token;
+    assert.ok(accessToken);
+
+    // Client with no cookies (simulating Mobile Safari cross-site cookie blocking)
+    const bearerOnlyClient = new CookieClient(ctx.baseUrl);
+    const meRes = await bearerOnlyClient.request('GET', '/auth/me', undefined, {
+      Authorization: `Bearer ${accessToken}`,
+    });
+    assert.equal(meRes.status, 200);
+    assert.equal(meRes.data.user.name, 'Bearer User');
+
+    // Client with an expired cookie AND a fresh Bearer token
+    const staleCookieClient = new CookieClient(ctx.baseUrl);
+    const expiredToken = jwt.sign(
+      { id: res.data.user.id },
+      env.jwtSecret,
+      { expiresIn: -10 }
+    );
+    staleCookieClient.cookies.set('token', expiredToken);
+    const freshRes = await staleCookieClient.request('GET', '/auth/me', undefined, {
+      Authorization: `Bearer ${accessToken}`,
+    });
+    assert.equal(freshRes.status, 200);
+    assert.equal(freshRes.data.user.name, 'Bearer User');
   });
 
   it('clears authentication cookie on logout and denies subsequent protected requests', async () => {

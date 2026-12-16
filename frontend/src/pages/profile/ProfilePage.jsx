@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Card from '../../components/common/Card';
 import ErrorMessage from '../../components/common/ErrorMessage';
+import ChromeExtensionSection from '../../components/extension/ChromeExtensionSection';
 import useAuth from '../../hooks/useAuth';
 import useToast from '../../hooks/useToast';
 import {
@@ -338,6 +339,8 @@ function ProfilePage() {
           </div>
         </form>
       </Card>
+
+      <ChromeExtensionSection />
 
       <Card
         title="Chrome Extension Connection"

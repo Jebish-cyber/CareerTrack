@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
+const testDir = path.dirname(fileURLToPath(import.meta.url));
 const extractors = require('../../../extension/utils/extractors.js');
 const extensionApi = require('../../../extension/utils/api.js');
 const extensionPath = (...segments) =>
@@ -367,5 +370,90 @@ describe('Chrome Extension Extractors, API Wrapper & Popup Behavior', () => {
     );
     expect(storageArea.store.extensionToken).toBeUndefined();
     expect(storageArea.store.connectedUser).toBeUndefined();
+  });
+
+  it('ships a production-ready CareerTrack-Extension.zip with manifest.json at root and no secrets', () => {
+    const zipPath = path.resolve(testDir, '../../public/downloads/CareerTrack-Extension.zip');
+    expect(fs.existsSync(zipPath)).toBe(true);
+
+    const zipBuffer = fs.readFileSync(zipPath);
+    expect(zipBuffer.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
+
+    // Parse ZIP central directory entries to verify archive structure
+    const eocdSignature = 0x06054b50;
+    let eocdOffset = -1;
+    for (let i = zipBuffer.length - 22; i >= Math.max(0, zipBuffer.length - 65557); i -= 1) {
+      if (zipBuffer.readUInt32LE(i) === eocdSignature) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    expect(eocdOffset).toBeGreaterThan(-1);
+
+    const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
+    const centralDirOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
+
+    const entryNames = [];
+    let offset = centralDirOffset;
+    for (let idx = 0; idx < totalEntries; idx += 1) {
+      expect(zipBuffer.readUInt32LE(offset)).toBe(0x02014b50);
+      const nameLen = zipBuffer.readUInt16LE(offset + 28);
+      const extraLen = zipBuffer.readUInt16LE(offset + 30);
+      const commentLen = zipBuffer.readUInt16LE(offset + 32);
+      const entryName = zipBuffer.toString('utf8', offset + 46, offset + 46 + nameLen);
+      entryNames.push(entryName);
+      offset += 46 + nameLen + extraLen + commentLen;
+    }
+
+    expect(entryNames).toContain('manifest.json');
+    expect(entryNames).toContain('background/service-worker.js');
+    expect(entryNames).toContain('content/content.js');
+    expect(entryNames).toContain('popup/popup.html');
+    expect(entryNames).toContain('popup/popup.js');
+    expect(entryNames).toContain('popup/popup.css');
+    expect(entryNames).toContain('utils/api.js');
+    expect(entryNames).toContain('utils/extractors.js');
+    expect(entryNames).toContain('icons/icon16.png');
+    expect(entryNames).toContain('icons/icon48.png');
+    expect(entryNames).toContain('icons/icon128.png');
+
+    for (const entry of entryNames) {
+      expect(entry).not.toContain('\\');
+      expect(entry).not.toMatch(/^extension\//);
+      expect(entry).not.toMatch(/\.env|node_modules|\.git|\.pem$|\.key$|\.crt$|\.p12$/i);
+    }
+
+    const sourceManifest = JSON.parse(fs.readFileSync(extensionPath('manifest.json'), 'utf8'));
+    const frontendMeta = JSON.parse(
+      fs.readFileSync(path.resolve(testDir, '../constants/extensionMeta.json'), 'utf8')
+    );
+    expect(frontendMeta.version).toBe(sourceManifest.version);
+    expect(frontendMeta.name).toBe(sourceManifest.name);
+
+    const vercelConfig = JSON.parse(
+      fs.readFileSync(path.resolve(testDir, '../../vercel.json'), 'utf8')
+    );
+    expect(vercelConfig.rewrites).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: '/api/(.*)',
+          destination: 'https://careertrack-yuht.onrender.com/api/$1',
+        }),
+        expect.objectContaining({
+          source: '/((?!downloads/|api/).*)',
+          destination: '/index.html',
+        }),
+      ])
+    );
+    expect(vercelConfig.headers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: '/downloads/CareerTrack-Extension.zip',
+          headers: expect.arrayContaining([
+            { key: 'Content-Type', value: 'application/zip' },
+          ]),
+        }),
+      ])
+    );
   });
 });

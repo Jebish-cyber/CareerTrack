@@ -1,0 +1,5 @@
+{
+  "name": "CareerTrack Job Capture",
+  "version": "1.0.0",
+  "description": "Capture job listing details from LinkedIn, Naukri, and company career pages and save them to CareerTrack."
+}

@@ -15,6 +15,7 @@ const errorHandler = (err, _req, res, _next) => {
   }
 
   let message = err.message || 'Internal Server Error';
+  let errorCode = typeof err.code === 'string' ? err.code : '';
   const validationErrors = Array.isArray(err.errors) ? err.errors : null;
 
   // Handle malformed JSON, Mongoose, and JWT errors cleanly
@@ -39,14 +40,17 @@ const errorHandler = (err, _req, res, _next) => {
   } else if (err.name === 'JsonWebTokenError') {
     statusCode = 401;
     message = 'Invalid authentication token.';
+    errorCode = 'TOKEN_INVALID';
   } else if (err.name === 'TokenExpiredError') {
     statusCode = 401;
     message = 'Authentication token has expired.';
+    errorCode = 'TOKEN_EXPIRED';
   }
 
   const isProduction = env.nodeEnv === 'production' || process.env.NODE_ENV === 'production';
   if (isProduction && statusCode >= 500 && !err.isOperational) {
     message = 'Internal Server Error';
+    errorCode = '';
   } else {
     message = redactSensitive(message);
   }
@@ -55,6 +59,7 @@ const errorHandler = (err, _req, res, _next) => {
     success: false,
     status: `${statusCode}`.startsWith('4') ? 'fail' : 'error',
     message,
+    ...(errorCode && { code: errorCode }),
     ...(validationErrors && { errors: validationErrors }),
     ...(env.nodeEnv === 'development' && process.env.NODE_ENV !== 'production' && {
       stack: err.stack,
